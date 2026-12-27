@@ -1321,9 +1321,19 @@ pub fn set_glass(percent: u8) {
     }
 }
 
-/// What stays of the frame at full glass, so the window keeps its theme's light or dark over
-/// whatever is behind it.
-const FRAME_AT_FULL_GLASS: f32 = 0.3;
+/// What stays of the frame at full glass (light, dark), so the window keeps its theme's light or
+/// dark over whatever is behind it. More in the light theme: the system's blur dims what is behind
+/// (white comes out near #d8d8d8), which the dark theme can use and the light one can't.
+const FRAME_AT_FULL_GLASS: [f32; 2] = [0.5, 0.3];
+
+/// How far the window is on its way to full glass, 0 to 1; 0 without a material.
+fn glass() -> f32 {
+    if mica() {
+        f32::from(GLASS.load(Ordering::Relaxed)) / 100.
+    } else {
+        0.
+    }
+}
 
 /// The opacity of a translucent layer over the current material, given its opacity over Mica and
 /// what stays of it at full glass.
@@ -1333,7 +1343,7 @@ fn over_material(mica: f32, cover: f32, full_glass: f32) -> f32 {
     } else {
         mica
     };
-    own + (full_glass - own) * f32::from(GLASS.load(Ordering::Relaxed)) / 100.
+    own + (full_glass - own) * glass()
 }
 
 // --- Background tint ---
@@ -1616,6 +1626,12 @@ pub fn frame() -> Rgba {
     if !mica() {
         return base;
     }
+    // The light frame's gray turns white with the glass, against the blur's own dimming.
+    let base = if is_dark() || tinted() {
+        base
+    } else {
+        mix(base, hex(WHITE), glass())
+    };
     // Use a heavier layer when tinted, otherwise the material washes out the color.
     alpha(
         base,
@@ -1628,7 +1644,7 @@ pub fn frame() -> Rgba {
                 FRAME_OVER_MICA_LIGHT
             },
             ACRYLIC_FRAME_COVER,
-            FRAME_AT_FULL_GLASS,
+            FRAME_AT_FULL_GLASS[usize::from(is_dark())],
         ),
     )
 }
@@ -2243,7 +2259,13 @@ pub fn elev_1() -> Vec<BoxShadow> {
 /// The old one (35% and 10%, 8 px down, sigma 24) laid a dark strip along the sidebar's side
 /// of the sheet (#1147): under the translucent paper only part of the shadow shows, so it
 /// was darker just outside the sheet's edge than under it.
+///
+/// With glass the paper no longer hides what is painted under it, and the hairline and the drop
+/// together laid a gray sheet over the whole file list: only a line inside the edge then.
 pub fn elev_2() -> Vec<BoxShadow> {
+    if glass() > 0. {
+        return vec![inner_hairline(line())];
+    }
     let drop = drop_shadow(
         alpha(p().veil, if is_dark() { 0.18 } else { 0.06 }),
         4.,
@@ -3105,12 +3127,20 @@ mod tests {
         let half = [frame().a, paper().a];
         set_glass(100);
         let full = [frame().a, paper().a];
-        assert!((full[0] - FRAME_AT_FULL_GLASS).abs() < 1e-6 && full[1].abs() < 1e-6);
+        assert!((full[0] - FRAME_AT_FULL_GLASS[1]).abs() < 1e-6 && full[1].abs() < 1e-6);
         for ((own, half), full) in own.into_iter().zip(half).zip(full) {
             assert!(own > half && half > full, "{own} {half} {full}");
         }
+        // Nothing is painted under the clear paper.
+        assert!(elev_2().iter().all(|shadow| shadow.inset));
+        // White behind the light window stays light, dimmed by the system's blur as it is.
+        set_dark(false);
+        let over_white = mix(hex(0x00d8_d8d8), frame(), frame().a);
+        assert!(over_white.r > 0.9, "{over_white:?}");
+        set_dark(true);
         set_mica(false);
         assert_eq!([frame().a, paper().a], [1., 1.], "solid stays solid");
+        assert!(elev_2().iter().any(|shadow| !shadow.inset));
 
         set_glass(0);
         set_acrylic(false);
