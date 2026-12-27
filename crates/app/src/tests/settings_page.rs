@@ -1288,6 +1288,27 @@ fn the_window_transparency_is_set_over_a_material(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("right");
     assert_eq!(glass(cx), 55);
 
+    // Each layer on its own: they start as the window looks, and the one slider makes way.
+    let layers = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.glass_layers())
+    };
+    let even = layers(cx);
+    click_drawn_with(cx, "glass-by-layer", gpui::Modifiers::none());
+    assert_eq!(layers(cx), even, "nothing jumps");
+    assert!(cx.debug_bounds("glass").is_none());
+    click_drawn_with(cx, "glass-paper", gpui::Modifiers::none());
+    assert_eq!(layers(cx), crate::theme::Glass { paper: 50, ..even });
+    click_drawn_with(cx, "glass-frame", gpui::Modifiers::none());
+    click_drawn_with(cx, "glass-cards", gpui::Modifiers::none());
+    let own = crate::theme::Glass {
+        frame: 50,
+        paper: 50,
+        cards: 50,
+    };
+    assert_eq!(layers(cx), own);
+    click_drawn_with(cx, "glass-by-layer", gpui::Modifiers::none());
+    assert_eq!(layers(cx), even, "the one for all is back");
+
     pick(cx, Material::Solid);
     assert!(cx.debug_bounds("glass").is_none(), "nothing to see through");
     assert_eq!(glass(cx), 55, "kept for the next material");

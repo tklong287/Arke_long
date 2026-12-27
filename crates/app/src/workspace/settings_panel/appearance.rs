@@ -20,7 +20,7 @@ use rust_i18n::t;
 
 use super::rows::{
     OptionFont, Ui, card, choice, choice_with, expander, readable, row, row_over, set, sub_row,
-    sub_row_with, text_button, two_controls,
+    sub_row_with, switch, text_button, two_controls,
 };
 use super::tiles::{Held, THEME_TILE, mode_tiles, pick, radio_group, swatch, swatch_size};
 use super::{Browse, Page, SettingsEvent, SettingsPanel};
@@ -171,30 +171,79 @@ pub(super) fn tint(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     }
 }
 
-/// Whether the transparency is shown: only while a material is behind the window (not with Solid,
+/// Whether the layers' switch is shown: only while a material is behind the window (not with Solid,
 /// in pure black, or before Windows 11).
 pub(super) fn glass_shown(_: &Page<'_>) -> bool {
     theme::mica()
 }
 
+/// Whether the one transparency for the whole window is shown.
+pub(super) fn glass_even_shown(p: &Page<'_>) -> bool {
+    glass_shown(p) && !p.s.glass_by_layer
+}
+
+/// Whether the layers' own transparencies are shown.
+pub(super) fn glass_layers_shown(p: &Page<'_>) -> bool {
+    glass_shown(p) && p.s.glass_by_layer
+}
+
 /// How clear the window is over its material: the line under the tint.
 pub(super) fn glass(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
-    let value = p.s.glass.min(100);
-    let slider = percent_slider(
-        "glass",
-        t!("settings.glass"),
-        value,
-        Rc::clone(&p.panel.glass_drag),
-        |st| &mut st.glass,
-    );
+    let title = t!("settings.glass");
+    glass_row(p, 0, "glass", title, p.s.glass, |st| &mut st.glass)
+}
+
+/// Whether each layer has a transparency of its own.
+pub(super) fn glass_by_layer(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    sub_row(
+        t!("settings.glass_by_layer"),
+        switch("glass-by-layer", p.s.glass_by_layer, |st| {
+            st.set_glass_by_layer(!st.glass_by_layer);
+        }),
+    )
+}
+
+/// The sidebar and top bar's transparency.
+pub(super) fn glass_frame(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    let title = t!("settings.glass_frame");
+    glass_row(p, 1, "glass-frame", title, p.s.glass_frame, |st| {
+        &mut st.glass_frame
+    })
+}
+
+/// The files area's transparency.
+pub(super) fn glass_paper(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    let title = t!("settings.glass_paper");
+    glass_row(p, 2, "glass-paper", title, p.s.glass_paper, |st| {
+        &mut st.glass_paper
+    })
+}
+
+/// The cards' transparency.
+pub(super) fn glass_over_paper(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    let title = t!("settings.glass_cards");
+    glass_row(p, 3, "glass-cards", title, p.s.glass_cards, |st| {
+        &mut st.glass_cards
+    })
+}
+
+/// A transparency's line: its percentage and slider. `drag`: its place in the panel's `glass_drag`.
+fn glass_row(
+    p: &Page<'_>,
+    drag: usize,
+    id: &'static str,
+    title: Cow<'static, str>,
+    value: u8,
+    field: fn(&mut Settings) -> &mut u8,
+) -> AnyElement {
+    let value = value.min(100);
+    let dragging = Rc::clone(&p.panel.glass_drag[drag]);
+    let slider = percent_slider(id, title.clone(), value, dragging, field);
     let percent = div()
         .text_size(theme::fs_12())
         .text_color(theme::text_muted())
         .child(format!("{value}%"));
-    sub_row(
-        t!("settings.glass"),
-        two_controls(percent, theme::s_8(), slider),
-    )
+    sub_row(title, two_controls(percent, theme::s_8(), slider))
 }
 
 /// The tints: none, the accent's, the file list's, a white file list, and each swatch color; a color set some other

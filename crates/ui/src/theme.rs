@@ -1056,7 +1056,7 @@ static MICA: AtomicBool = AtomicBool::new(false);
 static ACRYLIC: AtomicBool = AtomicBool::new(false);
 /// How much clearer than its own opacity every layer over the material is, in percent
 /// ([`set_glass`]).
-static GLASS: AtomicU8 = AtomicU8::new(0);
+static GLASS: [AtomicU8; 3] = [const { AtomicU8::new(0) }; 3];
 /// The frame (sidebar, top bar) takes the paper's color, as the file list (#576).
 static FRAME_PAPER: AtomicBool = AtomicBool::new(false);
 /// The light theme's paper (the file list, the preview) is opaque white, whatever the material.
@@ -1310,13 +1310,50 @@ const fn acrylic_alpha(mica: f32, cover: f32) -> f32 {
     mica + (1. - mica) * cover
 }
 
-/// Makes the layers over the material (the frame, the paper) clearer by `percent`: 0 keeps their
-/// own opacities, 100 leaves the material with a thin layer of the frame's color
-/// ([`FRAME_AT_FULL_GLASS`]). The paper lies on the frame, so both have to let go for the material
-/// to show under the file list. Nothing changes without a material.
-pub fn set_glass(percent: u8) {
-    let percent = percent.min(100);
-    if GLASS.swap(percent, Ordering::Relaxed) != percent {
+/// How clear each layer over the material is, in percent; 0 is the layer's own opacity. The layers
+/// lie on one another: the paper on the frame, the cards on the paper, so a card shows no more of
+/// the material than the paper under it lets through.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Glass {
+    /// The sidebar and top bar. At 100 a thin layer of its color stays ([`FRAME_AT_FULL_GLASS`]).
+    pub frame: u8,
+    /// The file list and the preview.
+    pub paper: u8,
+    /// The cards and panels on the paper.
+    pub cards: u8,
+}
+
+impl Glass {
+    /// One percentage for the whole window. The cards stay behind the other two, for their text.
+    pub fn even(percent: u8) -> Self {
+        let percent = percent.min(100);
+        let left = (1. - f32::from(percent) / 100.).powi(3);
+        Self {
+            frame: percent,
+            paper: percent,
+            // 0 to EVEN_CARDS: the cast can't truncate.
+            cards: (f32::from(EVEN_CARDS) * (1. - left)).round() as u8,
+        }
+    }
+
+    /// Whether the window is any clearer than its material's own look. Not for the cards alone:
+    /// they show nothing of the material by themselves.
+    pub const fn any(self) -> bool {
+        self.frame > 0 || self.paper > 0
+    }
+}
+
+/// How clear the cards are with the whole window at 100 ([`Glass::even`]).
+const EVEN_CARDS: u8 = 38;
+
+/// Makes the layers over the material clearer. Nothing changes without a material.
+pub fn set_glass(glass: Glass) {
+    let mut changed = false;
+    for (layer, percent) in GLASS.iter().zip([glass.frame, glass.paper, glass.cards]) {
+        let percent = percent.min(100);
+        changed |= layer.swap(percent, Ordering::Relaxed) != percent;
+    }
+    if changed {
         LOOK.fetch_add(1, Ordering::Relaxed);
     }
 }
@@ -1332,32 +1369,29 @@ const FRAME_AT_FULL_GLASS: [f32; 2] = [0.5, 0.3];
 /// frame on it gave, measured on the same wallpaper.
 const LIVE_GLASS_START: (u32, f32) = (0x00e8_e8e8, 0.77);
 
-/// How far the window is on its way to full glass, 0 to 1; 0 without a material.
-fn glass() -> f32 {
+/// The layers' places in [`GLASS`].
+const GLASS_FRAME: usize = 0;
+const GLASS_PAPER: usize = 1;
+const GLASS_CARDS: usize = 2;
+
+/// How far a layer is on its way to full glass, 0 to 1; 0 without a material.
+fn glass(layer: usize) -> f32 {
     if mica() {
-        f32::from(GLASS.load(Ordering::Relaxed)) / 100.
+        f32::from(GLASS[layer].load(Ordering::Relaxed)) / 100.
     } else {
         0.
     }
 }
 
-/// What is left, 1 to 0, of the light theme's layers on the frame (the paper, and the cards on it)
-/// on the way to full glass. They let go much sooner than the frame: at the frame's own pace the
-/// sidebar was clear while the file list, under two layers, still showed nothing. From about a
-/// quarter of the way the two are nearly alike, the list a little denser for its text.
-fn upper_layers_left() -> f32 {
-    (1. - glass()).powi(3)
-}
-
 /// The opacity of a translucent layer over the current material, given its opacity over Mica and
 /// what stays of it at full glass.
-fn over_material(mica: f32, cover: f32, full_glass: f32) -> f32 {
+fn over_material(mica: f32, cover: f32, full_glass: f32, glass: f32) -> f32 {
     let own = if acrylic() {
         acrylic_alpha(mica, cover)
     } else {
         mica
     };
-    own + (full_glass - own) * glass()
+    own + (full_glass - own) * glass
 }
 
 // --- Background tint ---
@@ -1633,26 +1667,28 @@ fn mix(base: Rgba, other: Rgba, t: f32) -> Rgba {
 /// Frame the sidebar and top bar are drawn on. Nearly transparent under Mica, with a slight scrim
 /// so text stays readable on bright wallpapers.
 pub fn frame() -> Rgba {
+    let glass_now = glass(GLASS_FRAME);
     if frame_is_paper() {
-        return paper();
+        return paper_at(glass_now);
     }
     let base = mix(ground(), signal(), p().frame_tint);
     if !mica() {
         return base;
     }
-    // Tinted, the frame is as heavy as this already.
-    if !is_dark() && !tinted() && acrylic() && glass() > 0. {
+    // Tinted, the frame is as heavy as this already. The live glass is there for the paper's sake
+    // too, with the frame itself still at 0.
+    if !is_dark() && !tinted() && acrylic() && glass_now.max(glass(GLASS_PAPER)) > 0. {
         let (gray, opacity) = LIVE_GLASS_START;
         return alpha(
-            mix(hex(gray), hex(WHITE), glass()),
-            opacity + (FRAME_AT_FULL_GLASS[0] - opacity) * glass(),
+            mix(hex(gray), hex(WHITE), glass_now),
+            opacity + (FRAME_AT_FULL_GLASS[0] - opacity) * glass_now,
         );
     }
     // The light frame's gray turns white with the glass.
     let base = if is_dark() || tinted() {
         base
     } else {
-        mix(base, hex(WHITE), glass())
+        mix(base, hex(WHITE), glass_now)
     };
     // Use a heavier layer when tinted, otherwise the material washes out the color.
     alpha(
@@ -1667,6 +1703,7 @@ pub fn frame() -> Rgba {
             },
             ACRYLIC_FRAME_COVER,
             FRAME_AT_FULL_GLASS[usize::from(is_dark())],
+            glass_now,
         ),
     )
 }
@@ -1714,6 +1751,14 @@ pub fn here_line() -> Rgba {
 
 /// Paper (list, preview): a translucent layer over the material under Mica (like WinUI's Layer), solid surface otherwise.
 pub fn paper() -> Rgba {
+    paper_at(glass(GLASS_PAPER))
+}
+
+/// The paper's color with the glass at `glass`, 0 to 1. The light one lets go much sooner than the
+/// frame: at the frame's own pace the sidebar was clear while the file list, under two layers,
+/// still showed nothing. From about a quarter of the way the two are nearly alike, the list a
+/// little denser for its text.
+fn paper_at(glass: f32) -> Rgba {
     if white_paper() {
         return hex(WHITE);
     }
@@ -1731,13 +1776,10 @@ pub fn paper() -> Rgba {
         PAPER_OVER_MICA[usize::from(is_dark())],
         ACRYLIC_PAPER_COVER,
         0.,
+        glass,
     );
     // `over_material` took one of the light theme's three steps of `1 - glass` already.
-    let sooner = if is_dark() {
-        1.
-    } else {
-        (1. - glass()).powi(2)
-    };
+    let sooner = if is_dark() { 1. } else { (1. - glass).powi(2) };
     alpha(base, opacity * sooner)
 }
 
@@ -1779,11 +1821,15 @@ pub fn preview_sheet<E: gpui::Styled>(element: E) -> E {
 
 /// The fill of a card (a group of settings, a panel) on the paper.
 pub fn card() -> Rgba {
+    let left = 1. - glass(GLASS_CARDS);
     if is_dark() {
-        alpha(hex(0xffffff), 0.045)
+        // Next to clear already: as it is with the whole window at any glass, clearer only when
+        // the cards are set past that.
+        let past_even = left / (1. - f32::from(EVEN_CARDS) / 100.);
+        alpha(hex(0xffffff), 0.045 * past_even.min(1.))
     } else {
         // Glass itself on a glass window, rather than a near-solid sheet over it.
-        alpha(hex(0xffffff), 0.5 + 0.3 * upper_layers_left())
+        alpha(hex(0xffffff), 0.8 * left)
     }
 }
 /// The fill of what rests in the sidebar in a frame of its own (a group of favorites), its edge
@@ -2291,9 +2337,10 @@ pub fn elev_1() -> Vec<BoxShadow> {
 /// together laid a gray sheet over the whole file list: only a line inside the edge then. The
 /// light theme's drop fades out over the first quarter, while the paper still covers it.
 pub fn elev_2() -> Vec<BoxShadow> {
-    if glass() > 0. {
+    let glass = glass(GLASS_PAPER);
+    if glass > 0. {
         let mut shadows = vec![inner_hairline(line())];
-        let left = 1. - 4. * glass();
+        let left = 1. - 4. * glass;
         if !is_dark() && left > 0. {
             shadows.push(drop_shadow(alpha(p().veil, 0.06 * left), 4., 32.));
         }
@@ -3156,9 +3203,9 @@ mod tests {
         set_acrylic(true);
         set_dark(true);
         let own = [frame().a, paper().a];
-        set_glass(50);
+        set_glass(Glass::even(50));
         let half = [frame().a, paper().a];
-        set_glass(100);
+        set_glass(Glass::even(100));
         let full = [frame().a, paper().a];
         assert!((full[0] - FRAME_AT_FULL_GLASS[1]).abs() < 1e-6 && full[1].abs() < 1e-6);
         for ((own, half), full) in own.into_iter().zip(half).zip(full) {
@@ -3173,7 +3220,7 @@ mod tests {
         assert!(over_white.r > 0.9, "{over_white:?}");
         // From 0% to 1% nothing jumps: the frame over the live glass's colors at two places of a
         // blue wallpaper is what Acrylic with its own frame showed there.
-        set_glass(1);
+        set_glass(Glass::even(1));
         for (behind, acrylic) in [(0x0000_40fc, 0x00b3_c3eb), (0x00ab_cae9, 0x00d6_e2ed)] {
             let (now, was) = (mix(hex(behind), frame(), frame().a), hex(acrylic));
             for (now, was) in [(now.r, was.r), (now.g, was.g), (now.b, was.b)] {
@@ -3182,7 +3229,7 @@ mod tests {
         }
         // The sidebar and the file list let about as much through, the list never more.
         for percent in [25, 50, 75, 100] {
-            set_glass(percent);
+            set_glass(Glass::even(percent));
             let sidebar = 1. - frame().a;
             let list = sidebar * (1. - paper().a);
             assert!(
@@ -3190,12 +3237,32 @@ mod tests {
                 "{percent}%: {list} {sidebar}"
             );
         }
+        // Each layer on its own: one set clearer leaves the other two as they were.
+        set_glass(Glass::even(30));
+        let layers = || [frame().a, paper().a, card().a];
+        let even = layers();
+        for layer in 0..3 {
+            let mut own = Glass::even(30);
+            *[&mut own.frame, &mut own.paper, &mut own.cards][layer] = 90;
+            set_glass(own);
+            for (i, (now, was)) in layers().into_iter().zip(even).enumerate() {
+                assert!(
+                    if i == layer { now < was } else { now == was },
+                    "{layer} {i}"
+                );
+            }
+        }
+        set_glass(Glass::even(100));
         set_dark(true);
+        assert!(
+            (card().a - 0.045).abs() < 1e-6,
+            "dark cards are clear already"
+        );
         set_mica(false);
         assert_eq!([frame().a, paper().a], [1., 1.], "solid stays solid");
         assert!(elev_2().iter().any(|shadow| !shadow.inset));
 
-        set_glass(0);
+        set_glass(Glass::even(0));
         set_acrylic(false);
         set_mica_available(false);
     }

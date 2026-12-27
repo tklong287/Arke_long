@@ -91,7 +91,8 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
     // Material follows the setting; machines without Mica always get solid (Acrylic included).
     theme::set_mica(look.material != crate::settings::Material::Solid);
     theme::set_acrylic(look.material == crate::settings::Material::Acrylic);
-    theme::set_glass(look.glass);
+    let glass = look.glass_layers();
+    theme::set_glass(glass);
     window.set_background_appearance(if theme::mica() {
         match look.material {
             crate::settings::Material::MicaAlt => gpui::WindowBackgroundAppearance::MicaAltBackdrop,
@@ -99,10 +100,10 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
             // past its own look, the plain blur, which the frame's color alone then darkens. That
             // blur dims what is behind too, which would leave a light window gray: it has the
             // live glass, as bright as what is behind.
-            crate::settings::Material::Acrylic if look.glass > 0 && dark => {
+            crate::settings::Material::Acrylic if glass.any() && dark => {
                 gpui::WindowBackgroundAppearance::Blurred
             }
-            crate::settings::Material::Acrylic if look.glass > 0 => {
+            crate::settings::Material::Acrylic if glass.any() => {
                 gpui::WindowBackgroundAppearance::LiveGlass
             }
             crate::settings::Material::Acrylic => gpui::WindowBackgroundAppearance::AcrylicBackdrop,

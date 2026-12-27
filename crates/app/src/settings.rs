@@ -1226,6 +1226,15 @@ pub(crate) struct Settings {
     pub(crate) material: Material,
     /// How much clearer the window is over its material, in percent; 0 is the material's own look.
     pub(crate) glass: u8,
+    /// Each layer of the window has a transparency of its own (`glass_frame`, `glass_paper`,
+    /// `glass_cards`) in place of `glass`.
+    pub(crate) glass_by_layer: bool,
+    /// The sidebar and top bar's.
+    pub(crate) glass_frame: u8,
+    /// The files area's.
+    pub(crate) glass_paper: u8,
+    /// The cards' and panels', on the files area.
+    pub(crate) glass_cards: u8,
     /// UI font name; empty means default.
     pub(crate) font: String,
     /// The weight of ordinary text (400 is regular), one the font has.
@@ -1563,6 +1572,10 @@ impl Default for Settings {
             tint: Tint::default(),
             material: Material::default(),
             glass: 0,
+            glass_by_layer: false,
+            glass_frame: 0,
+            glass_paper: 0,
+            glass_cards: 0,
             dark_shade: DarkShade::default(),
             file_icons: FileIcons::default(),
             sidebar_collapsed: false,
@@ -2273,6 +2286,31 @@ impl Settings {
         }
         self.pinned.retain(|path| seen.insert(key(path)));
         self.tidy_favorite_groups();
+    }
+
+    /// How clear each layer of the window is: the one percentage for all, or each layer's own.
+    pub(crate) fn glass_layers(&self) -> crate::theme::Glass {
+        if self.glass_by_layer {
+            crate::theme::Glass {
+                frame: self.glass_frame,
+                paper: self.glass_paper,
+                cards: self.glass_cards,
+            }
+        } else {
+            crate::theme::Glass::even(self.glass)
+        }
+    }
+
+    /// Turns the layers' own transparency on or off. On, each starts from what it shows now, so
+    /// nothing changes until one is moved; off, the one percentage is back.
+    pub(crate) fn set_glass_by_layer(&mut self, on: bool) {
+        if on && !self.glass_by_layer {
+            let now = self.glass_layers();
+            self.glass_frame = now.frame;
+            self.glass_paper = now.paper;
+            self.glass_cards = now.cards;
+        }
+        self.glass_by_layer = on;
     }
 }
 

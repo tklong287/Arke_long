@@ -635,9 +635,58 @@ pub(super) static ROWS: &[Row] = &[
         appearance::glass,
     )
     .sub()
-    .when(appearance::glass_shown)
+    .when(appearance::glass_even_shown)
     .words(&["glass", "opacity", "see-through", "blur"])
     .holds(plain!(glass, |s| Cow::Owned(format!("{}%", s.glass)))),
+    Row::new(
+        (P::Appearance, G::Colors, 56),
+        "glass-by-layer",
+        "settings.glass_by_layer",
+        appearance::glass_by_layer,
+    )
+    .sub()
+    .when(appearance::glass_shown)
+    .words(&["glass", "opacity", "see-through", "transparency"])
+    .holds(on_off!(glass_by_layer)),
+    Row::new(
+        (P::Appearance, G::Colors, 57),
+        "glass-frame",
+        "settings.glass_frame",
+        appearance::glass_frame,
+    )
+    .sub()
+    .when(appearance::glass_layers_shown)
+    .words(&["glass", "opacity", "see-through", "transparency"])
+    .holds(plain!(glass_frame, |s| Cow::Owned(format!(
+        "{}%",
+        s.glass_frame
+    )))),
+    Row::new(
+        (P::Appearance, G::Colors, 58),
+        "glass-paper",
+        "settings.glass_paper",
+        appearance::glass_paper,
+    )
+    .sub()
+    .when(appearance::glass_layers_shown)
+    .words(&["glass", "opacity", "see-through", "transparency"])
+    .holds(plain!(glass_paper, |s| Cow::Owned(format!(
+        "{}%",
+        s.glass_paper
+    )))),
+    Row::new(
+        (P::Appearance, G::Colors, 59),
+        "glass-cards",
+        "settings.glass_cards",
+        appearance::glass_over_paper,
+    )
+    .sub()
+    .when(appearance::glass_layers_shown)
+    .words(&["glass", "opacity", "see-through", "transparency"])
+    .holds(plain!(glass_cards, |s| Cow::Owned(format!(
+        "{}%",
+        s.glass_cards
+    )))),
     Row::new(
         (P::Appearance, G::Colors, 60),
         "background",
