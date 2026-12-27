@@ -95,6 +95,11 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
     window.set_background_appearance(if theme::mica() {
         match look.material {
             crate::settings::Material::MicaAlt => gpui::WindowBackgroundAppearance::MicaAltBackdrop,
+            // Windows' Acrylic has a gray of its own that a clearer window only shows more of:
+            // past its own look, the plain blur, which the frame's color alone then darkens.
+            crate::settings::Material::Acrylic if look.glass > 0 => {
+                gpui::WindowBackgroundAppearance::Blurred
+            }
             crate::settings::Material::Acrylic => gpui::WindowBackgroundAppearance::AcrylicBackdrop,
             crate::settings::Material::Mica | crate::settings::Material::Solid => {
                 gpui::WindowBackgroundAppearance::MicaBackdrop

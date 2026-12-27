@@ -1226,8 +1226,24 @@ impl PlatformWindow for WindowsWindow {
     }
 
     fn set_background_appearance(&self, background_appearance: WindowBackgroundAppearance) {
-        self.state.background_appearance.set(background_appearance);
+        let before = self
+            .state
+            .background_appearance
+            .replace(background_appearance);
         let hwnd = self.0.hwnd;
+
+        // Arke: the accent (`Blurred`) and the system backdrop are two settings of the window, and
+        // one left on shows through the other, so going between them turns the old one off.
+        if before == WindowBackgroundAppearance::Blurred && background_appearance != before {
+            set_window_composition_attribute(hwnd, None, 0);
+        }
+        if background_appearance == WindowBackgroundAppearance::Blurred {
+            if before == background_appearance {
+                return;
+            }
+            // DWMSBT_NONE
+            dwm_set_window_composition_attribute(hwnd, 1);
+        }
 
         // using Dwm APIs for Mica and MicaAlt backdrops.
         // others follow the set_window_composition_attribute approach

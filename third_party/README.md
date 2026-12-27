@@ -959,6 +959,9 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
   before the app hears that it is no longer the active one, and asked for its bounds then,
   upstream answered with an empty rectangle, which Arke saved as the window's place (#1754).
   Test: `a_destroyed_window_keeps_its_last_placement`.
+- `src/window.rs` `set_background_appearance`: `Blurred` (an accent) and Mica or Acrylic (a system
+  backdrop) are two settings of the window, so going between them turns the old one off; left on,
+  Acrylic's gray stayed over the plain blur.
 
 ## accesskit_windows 0.34.0
 

@@ -1311,8 +1311,9 @@ const fn acrylic_alpha(mica: f32, cover: f32) -> f32 {
 }
 
 /// Makes the layers over the material (the frame, the paper) clearer by `percent`: 0 keeps their
-/// own opacities, 100 leaves the bare material. The paper lies on the frame, so both have to let
-/// go for the material to show under the file list. Nothing changes without a material.
+/// own opacities, 100 leaves the material with a thin layer of the frame's color
+/// ([`FRAME_AT_FULL_GLASS`]). The paper lies on the frame, so both have to let go for the material
+/// to show under the file list. Nothing changes without a material.
 pub fn set_glass(percent: u8) {
     let percent = percent.min(100);
     if GLASS.swap(percent, Ordering::Relaxed) != percent {
@@ -1320,14 +1321,19 @@ pub fn set_glass(percent: u8) {
     }
 }
 
-/// The opacity of a translucent layer over the current material, given its opacity over Mica.
-fn over_material(mica: f32, cover: f32) -> f32 {
+/// What stays of the frame at full glass, so the window keeps its theme's light or dark over
+/// whatever is behind it.
+const FRAME_AT_FULL_GLASS: f32 = 0.3;
+
+/// The opacity of a translucent layer over the current material, given its opacity over Mica and
+/// what stays of it at full glass.
+fn over_material(mica: f32, cover: f32, full_glass: f32) -> f32 {
     let own = if acrylic() {
         acrylic_alpha(mica, cover)
     } else {
         mica
     };
-    own * (1. - f32::from(GLASS.load(Ordering::Relaxed)) / 100.)
+    own + (full_glass - own) * f32::from(GLASS.load(Ordering::Relaxed)) / 100.
 }
 
 // --- Background tint ---
@@ -1622,6 +1628,7 @@ pub fn frame() -> Rgba {
                 FRAME_OVER_MICA_LIGHT
             },
             ACRYLIC_FRAME_COVER,
+            FRAME_AT_FULL_GLASS,
         ),
     )
 }
@@ -1684,7 +1691,11 @@ pub fn paper() -> Rgba {
     });
     alpha(
         base,
-        over_material(PAPER_OVER_MICA[usize::from(is_dark())], ACRYLIC_PAPER_COVER),
+        over_material(
+            PAPER_OVER_MICA[usize::from(is_dark())],
+            ACRYLIC_PAPER_COVER,
+            0.,
+        ),
     )
 }
 
@@ -3082,8 +3093,8 @@ mod tests {
         set_dark_style(DarkStyle::Black);
     }
 
-    /// More glass clears the frame and the paper alike, down to the bare material; without a
-    /// material both stay opaque.
+    /// More glass clears the frame and the paper alike, down to a thin layer of the frame's color;
+    /// without a material both stay opaque.
     #[test]
     fn glass_clears_the_frame_and_the_paper() {
         set_mica_available(true);
@@ -3091,11 +3102,13 @@ mod tests {
         set_dark(true);
         let own = [frame().a, paper().a];
         set_glass(50);
-        for (now, own) in [frame().a, paper().a].into_iter().zip(own) {
-            assert!((now - own / 2.).abs() < 1e-6, "{now} of {own}");
-        }
+        let half = [frame().a, paper().a];
         set_glass(100);
-        assert_eq!([frame().a, paper().a], [0., 0.]);
+        let full = [frame().a, paper().a];
+        assert!((full[0] - FRAME_AT_FULL_GLASS).abs() < 1e-6 && full[1].abs() < 1e-6);
+        for ((own, half), full) in own.into_iter().zip(half).zip(full) {
+            assert!(own > half && half > full, "{own} {half} {full}");
+        }
         set_mica(false);
         assert_eq!([frame().a, paper().a], [1., 1.], "solid stays solid");
 
