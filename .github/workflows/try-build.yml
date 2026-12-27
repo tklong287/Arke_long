@@ -30,6 +30,12 @@ jobs:
           path: target/release-fast/arke.exe
           if-no-files-found: error
           retention-days: 3
+      # The exe is there already; this only tells how its glass looks.
+      - name: glass over known colors
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: powershell
+        run: ./tools/glass-shots.ps1
 
   test:
     runs-on: windows-latest
