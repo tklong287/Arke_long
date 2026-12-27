@@ -527,6 +527,24 @@ settings.material:
   uk: Матеріал фону
   sk: Materiál pozadia
   cs: Materiál pozadí
+settings.glass:
+  en: "Transparency"
+  zh-TW: "透明度"
+  zh-CN: "透明度"
+  de: "Transparenz"
+  es: "Transparencia"
+  pt-BR: "Transparência"
+  ja: "透明度"
+  ru: "Прозрачность"
+  fr: "Transparence"
+  ko: "투명도"
+  th: "ความโปร่งใส"
+  vi: "Độ trong của kính"
+  it: "Trasparenza"
+  pl: "Przezroczystość okna"
+  uk: "Прозорість вікна"
+  sk: "Priehľadnosť"
+  cs: "Průhlednost okna"
 settings.material_desc:
   en: "Transparency of the sidebar and top bar"
   zh-TW: "側邊欄與頂列的透明效果"

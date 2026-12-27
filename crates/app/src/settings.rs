@@ -1224,6 +1224,8 @@ pub(crate) struct Settings {
     pub(crate) tint: Tint,
     /// Stored as `mica` plus `backdrop: "acrylic"` for Acrylic, see [`downgrade_material`].
     pub(crate) material: Material,
+    /// How much clearer the window is over its material, in percent; 0 is the material's own look.
+    pub(crate) glass: u8,
     /// UI font name; empty means default.
     pub(crate) font: String,
     /// The weight of ordinary text (400 is regular), one the font has.
@@ -1560,6 +1562,7 @@ impl Default for Settings {
             accent: Accent::default(),
             tint: Tint::default(),
             material: Material::default(),
+            glass: 0,
             dark_shade: DarkShade::default(),
             file_icons: FileIcons::default(),
             sidebar_collapsed: false,

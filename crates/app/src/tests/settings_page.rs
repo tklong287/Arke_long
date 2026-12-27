@@ -1250,3 +1250,37 @@ fn the_drag_default_dropdown_shows_and_changes_the_setting(cx: &mut TestAppConte
         "Enter closes the list"
     );
 }
+
+/// The window's transparency is a line of its own while a material is behind the window, set by
+/// the arrow keys as well, and gone with Solid, which it would do nothing to.
+#[gpui::test]
+fn the_window_transparency_is_set_over_a_material(cx: &mut TestAppContext) {
+    use crate::settings::{Material, SettingsStore};
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (_ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), r"C:\o");
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(1600.)));
+    crate::theme::set_mica_available(true);
+    let pick = |cx: &mut VisualTestContext, material: Material| {
+        cx.update(|_, cx| {
+            SettingsStore::global(cx).update(cx, |s, cx| s.update(|st| st.material = material, cx));
+        });
+        cx.run_until_parked();
+    };
+    let glass = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.glass)
+    };
+    pick(cx, Material::Acrylic);
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    cx.run_until_parked();
+    settings_category(cx, &t!("settings.appearance"));
+
+    click_drawn_with(cx, "glass", gpui::Modifiers::none());
+    assert_eq!(glass(cx), 50, "the middle of the slider");
+    cx.simulate_keystrokes("right");
+    assert_eq!(glass(cx), 55);
+
+    pick(cx, Material::Solid);
+    assert!(cx.debug_bounds("glass").is_none(), "nothing to see through");
+    assert_eq!(glass(cx), 55, "kept for the next material");
+}

@@ -1054,6 +1054,9 @@ static DARK_STYLE: AtomicU8 = AtomicU8::new(DarkStyle::Black as u8);
 static MICA: AtomicBool = AtomicBool::new(false);
 /// The backdrop is Acrylic rather than Mica (only counts while [`MICA`] is on).
 static ACRYLIC: AtomicBool = AtomicBool::new(false);
+/// How much clearer than its own opacity every layer over the material is, in percent
+/// ([`set_glass`]).
+static GLASS: AtomicU8 = AtomicU8::new(0);
 /// The frame (sidebar, top bar) takes the paper's color, as the file list (#576).
 static FRAME_PAPER: AtomicBool = AtomicBool::new(false);
 /// The light theme's paper (the file list, the preview) is opaque white, whatever the material.
@@ -1307,13 +1310,24 @@ const fn acrylic_alpha(mica: f32, cover: f32) -> f32 {
     mica + (1. - mica) * cover
 }
 
+/// Makes the layers over the material (the frame, the paper) clearer by `percent`: 0 keeps their
+/// own opacities, 100 leaves the bare material. The paper lies on the frame, so both have to let
+/// go for the material to show under the file list. Nothing changes without a material.
+pub fn set_glass(percent: u8) {
+    let percent = percent.min(100);
+    if GLASS.swap(percent, Ordering::Relaxed) != percent {
+        LOOK.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 /// The opacity of a translucent layer over the current material, given its opacity over Mica.
 fn over_material(mica: f32, cover: f32) -> f32 {
-    if acrylic() {
+    let own = if acrylic() {
         acrylic_alpha(mica, cover)
     } else {
         mica
-    }
+    };
+    own * (1. - f32::from(GLASS.load(Ordering::Relaxed)) / 100.)
 }
 
 // --- Background tint ---
@@ -3066,6 +3080,28 @@ mod tests {
             }
         }
         set_dark_style(DarkStyle::Black);
+    }
+
+    /// More glass clears the frame and the paper alike, down to the bare material; without a
+    /// material both stay opaque.
+    #[test]
+    fn glass_clears_the_frame_and_the_paper() {
+        set_mica_available(true);
+        set_acrylic(true);
+        set_dark(true);
+        let own = [frame().a, paper().a];
+        set_glass(50);
+        for (now, own) in [frame().a, paper().a].into_iter().zip(own) {
+            assert!((now - own / 2.).abs() < 1e-6, "{now} of {own}");
+        }
+        set_glass(100);
+        assert_eq!([frame().a, paper().a], [0., 0.]);
+        set_mica(false);
+        assert_eq!([frame().a, paper().a], [1., 1.], "solid stays solid");
+
+        set_glass(0);
+        set_acrylic(false);
+        set_mica_available(false);
     }
 
     /// Pure black is #000000 from edge to edge whatever material, tint and frame are set, with

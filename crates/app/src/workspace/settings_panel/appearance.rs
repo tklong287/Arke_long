@@ -20,7 +20,7 @@ use rust_i18n::t;
 
 use super::rows::{
     OptionFont, Ui, card, choice, choice_with, expander, readable, row, row_over, set, sub_row,
-    sub_row_with, text_button,
+    sub_row_with, text_button, two_controls,
 };
 use super::tiles::{Held, THEME_TILE, mode_tiles, pick, radio_group, swatch, swatch_size};
 use super::{Browse, Page, SettingsEvent, SettingsPanel};
@@ -169,6 +169,32 @@ pub(super) fn tint(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
             control,
         )
     }
+}
+
+/// Whether the transparency is shown: only while a material is behind the window (not with Solid,
+/// in pure black, or before Windows 11).
+pub(super) fn glass_shown(_: &Page<'_>) -> bool {
+    theme::mica()
+}
+
+/// How clear the window is over its material: the line under the tint.
+pub(super) fn glass(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    let value = p.s.glass.min(100);
+    let slider = percent_slider(
+        "glass",
+        t!("settings.glass"),
+        value,
+        Rc::clone(&p.panel.glass_drag),
+        |st| &mut st.glass,
+    );
+    let percent = div()
+        .text_size(theme::fs_12())
+        .text_color(theme::text_muted())
+        .child(format!("{value}%"));
+    sub_row(
+        t!("settings.glass"),
+        two_controls(percent, theme::s_8(), slider),
+    )
 }
 
 /// The tints: none, the accent's, the file list's, a white file list, and each swatch color; a color set some other
@@ -837,27 +863,42 @@ fn background_body(
         .into_any_element()
 }
 
-/// Opacity slider, 0 to 100 %. Press anywhere on it to jump there, drag to adjust; the setting
-/// (and the list behind) follows while dragging.
+/// The background image's opacity, 0 to 100 %; the list behind follows while dragging.
 fn opacity_slider(value: u8, dragging: std::rc::Rc<std::cell::Cell<bool>>) -> AnyElement {
+    percent_slider(
+        "backdrop-opacity",
+        t!("settings.background_opacity"),
+        value,
+        dragging,
+        |st| &mut st.background_opacity,
+    )
+}
+
+/// Slider for a setting of 0 to 100 %. Press anywhere on it to jump there, drag to adjust; the
+/// setting follows while dragging.
+fn percent_slider(
+    id: &'static str,
+    title: Cow<'static, str>,
+    value: u8,
+    dragging: std::rc::Rc<std::cell::Cell<bool>>,
+    field: fn(&mut Settings) -> &mut u8,
+) -> AnyElement {
     let value = value.min(100);
     let track = crate::slider::slider(
         f32::from(value) / 100.,
         dragging,
         // 0 to 1 in, 0 to 100 out: the cast can't truncate.
-        std::rc::Rc::new(|fraction: f32, _: &mut Window, cx: &mut App| {
-            set_backdrop_opacity((fraction * 100.).round() as u8, cx);
+        std::rc::Rc::new(move |fraction: f32, _: &mut Window, cx: &mut App| {
+            set_percent(field, (fraction * 100.).round() as u8, cx);
         }),
     )
     .w(slider_w());
     // A tab stop of its own: Left and Right move it by 5, Page Up and Page Down by 20, Home and
     // End to either end, as a Windows slider (#322).
     div()
-        .id("backdrop-opacity")
-        .a11y(
-            gpui::Role::Slider,
-            t!("settings.background_opacity").into_owned(),
-        )
+        .id(id)
+        .debug_selector(move || id.to_owned())
+        .a11y(gpui::Role::Slider, title.into_owned())
         .a11y_node(move |node| {
             node.set_numeric_value(f64::from(value));
             node.set_min_numeric_value(0.);
@@ -880,20 +921,17 @@ fn opacity_slider(value: u8, dragging: std::rc::Rc<std::cell::Cell<bool>>) -> An
                 _ => return,
             };
             cx.stop_propagation();
-            set_backdrop_opacity(to, cx);
+            set_percent(field, to, cx);
         })
         .child(track)
         .into_any_element()
 }
 
-fn set_backdrop_opacity(value: u8, cx: &mut App) {
-    if SettingsStore::global(cx)
-        .read(cx)
-        .settings
-        .background_opacity
-        != value
-    {
-        set(cx, |st| st.background_opacity = value);
+/// Sets a percentage, only when it changes: the slider reports every move.
+fn set_percent(field: fn(&mut Settings) -> &mut u8, value: u8, cx: &mut App) {
+    let mut now = SettingsStore::global(cx).read(cx).settings.clone();
+    if *field(&mut now) != value {
+        set(cx, move |st| *field(st) = value);
     }
 }
 
