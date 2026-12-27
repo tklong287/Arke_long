@@ -96,9 +96,14 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
         match look.material {
             crate::settings::Material::MicaAlt => gpui::WindowBackgroundAppearance::MicaAltBackdrop,
             // Windows' Acrylic has a gray of its own that a clearer window only shows more of:
-            // past its own look, the plain blur, which the frame's color alone then darkens.
-            crate::settings::Material::Acrylic if look.glass > 0 => {
+            // past its own look, the plain blur, which the frame's color alone then darkens. That
+            // blur dims what is behind too, which would leave a light window gray: it has the
+            // live glass, as bright as what is behind.
+            crate::settings::Material::Acrylic if look.glass > 0 && dark => {
                 gpui::WindowBackgroundAppearance::Blurred
+            }
+            crate::settings::Material::Acrylic if look.glass > 0 => {
+                gpui::WindowBackgroundAppearance::LiveGlass
             }
             crate::settings::Material::Acrylic => gpui::WindowBackgroundAppearance::AcrylicBackdrop,
             crate::settings::Material::Mica | crate::settings::Material::Solid => {

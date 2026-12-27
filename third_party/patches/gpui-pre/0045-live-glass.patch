@@ -1,0 +1,16 @@
+`WindowBackgroundAppearance::LiveGlass`, applied by gpui-pre-windows.
+
+diff --git a/src/platform.rs b/src/platform.rs
+index 0b695e499b70d4cb491af89e18aa6571fcead3a7..92752d41ae7debcc62784ba9f1a456100063b6cc 100644
+--- a/src/platform.rs
++++ b/src/platform.rs
+@@ -3155,6 +3155,9 @@ pub enum WindowBackgroundAppearance {
+     /// Arke: the Acrylic backdrop material (`DWMSBT_TRANSIENTWINDOW`), supported on Windows 11.
+     /// It blurs whatever is behind the window, not only the wallpaper.
+     AcrylicBackdrop,
++    /// Arke: what is behind the window, blurred, with no color of the system's mixed in, on
++    /// Windows 11; `Blurred` where it can't be had.
++    LiveGlass,
+ }
+ 
+ /// The text rendering mode to use for drawing glyphs.

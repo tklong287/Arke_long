@@ -14,6 +14,7 @@ mod display;
 mod drop_effect;
 mod events;
 mod frame_gate;
+mod glass;
 mod keyboard;
 mod platform;
 mod system_menu;

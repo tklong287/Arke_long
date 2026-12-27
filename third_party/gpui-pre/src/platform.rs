@@ -3155,6 +3155,9 @@ pub enum WindowBackgroundAppearance {
     /// Arke: the Acrylic backdrop material (`DWMSBT_TRANSIENTWINDOW`), supported on Windows 11.
     /// It blurs whatever is behind the window, not only the wallpaper.
     AcrylicBackdrop,
+    /// Arke: what is behind the window, blurred, with no color of the system's mixed in, on
+    /// Windows 11; `Blurred` where it can't be had.
+    LiveGlass,
 }
 
 /// The text rendering mode to use for drawing glyphs.

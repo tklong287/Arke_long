@@ -1322,8 +1322,8 @@ pub fn set_glass(percent: u8) {
 }
 
 /// What stays of the frame at full glass (light, dark), so the window keeps its theme's light or
-/// dark over whatever is behind it. More in the light theme: the system's blur dims what is behind
-/// (white comes out near #d8d8d8), which the dark theme can use and the light one can't.
+/// dark over whatever is behind it. More in the light theme: white glass needs more body than
+/// black, or a dark wallpaper makes it look dirty and its dark text hard to read.
 const FRAME_AT_FULL_GLASS: [f32; 2] = [0.5, 0.3];
 
 /// How far the window is on its way to full glass, 0 to 1; 0 without a material.
@@ -1756,7 +1756,8 @@ pub fn card() -> Rgba {
     if is_dark() {
         alpha(hex(0xffffff), 0.045)
     } else {
-        alpha(hex(0xffffff), 0.8)
+        // Glass itself on a glass window, rather than a near-solid sheet over it.
+        alpha(hex(0xffffff), 0.8 - 0.3 * glass())
     }
 }
 /// The fill of what rests in the sidebar in a frame of its own (a group of favorites), its edge
@@ -3133,7 +3134,8 @@ mod tests {
         }
         // Nothing is painted under the clear paper.
         assert!(elev_2().iter().all(|shadow| shadow.inset));
-        // White behind the light window stays light, dimmed by the system's blur as it is.
+        // White behind the light window stays light, even dimmed by the plain blur (where the live
+        // glass can't be had).
         set_dark(false);
         let over_white = mix(hex(0x00d8_d8d8), frame(), frame().a);
         assert!(over_white.r > 0.9, "{over_white:?}");

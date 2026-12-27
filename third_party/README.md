@@ -962,6 +962,10 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
 - `src/window.rs` `set_background_appearance`: `Blurred` (an accent) and Mica or Acrylic (a system
   backdrop) are two settings of the window, so going between them turns the old one off; left on,
   Acrylic's gray stayed over the plain blur.
+- `src/glass.rs` (new), `src/window.rs`, `Cargo.toml` (features of `windows`):
+  `WindowBackgroundAppearance::LiveGlass`, the blur of what is behind without the color the accent
+  and Acrylic mix in. `src/directx_renderer.rs` `DirectComposition::new`: the scene is on the
+  window's upper composition target, so the glass can have the lower one.
 
 ## accesskit_windows 0.34.0
 
@@ -1203,7 +1207,8 @@ Zed's GPUI (Apache-2.0), unchanged except for:
 - `src/platform.rs` `WindowBackgroundAppearance::AcrylicBackdrop`: a third Windows 11 backdrop
   beside `MicaBackdrop` and `MicaAltBackdrop`, applied by gpui-pre-windows (see there). Other
   platforms compare against `Blurred` only, so they treat it like any other non-blurred
-  appearance.
+  appearance. `LiveGlass` beside it: a blur with no color of its own (gpui-pre-windows
+  `glass.rs`).
 - `src/platform.rs` `PlatformWindow::show_deferred` (no-op by default) and `src/window.rs`
   `Window::new`: right after `a11y_init` the platform window is asked to show a window it kept
   hidden until then (gpui-pre-windows does, see there), and only after that are its activation,

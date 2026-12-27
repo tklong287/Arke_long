@@ -1671,9 +1671,10 @@ impl DirectComposition {
         devices: &DirectXRendererDevices,
     ) -> Result<Self> {
         let comp_device = get_comp_device(dxgi_device)?;
-        // Upstream's `false` (zed#66368): the scene goes below child windows. The top border
-        // doesn't depend on it.
-        let comp_target = unsafe { comp_device.CreateTargetForHwnd(hwnd, false) }?;
+        // Arke: the upper of the window's two targets, as the glass takes the lower one
+        // (`glass.rs`). Upstream's `false` (zed#66368) puts the scene below child windows, which
+        // Arke has none of. The top border doesn't depend on it.
+        let comp_target = unsafe { comp_device.CreateTargetForHwnd(hwnd, true) }?;
         let root_visual = unsafe { comp_device.CreateVisual() }?;
         let comp_visual = unsafe { comp_device.CreateVisual() }?;
         unsafe { root_visual.AddVisual(&comp_visual, false, None) }?;

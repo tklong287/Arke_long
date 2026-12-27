@@ -50,6 +50,8 @@ pub struct WindowsWindowState {
     pub border_offset: WindowBorderOffset,
     pub appearance: Cell<WindowAppearance>,
     pub background_appearance: Cell<WindowBackgroundAppearance>,
+    /// Arke: what `WindowBackgroundAppearance::LiveGlass` shows under the scene.
+    glass: RefCell<Option<crate::glass::Glass>>,
     /// zed#63821: whether the window is active, tracked from `WM_ACTIVATE`. Decides
     /// whether the inactive top border is shown; see
     /// [`WindowsWindowInner::update_top_border`].
@@ -225,6 +227,7 @@ impl WindowsWindowState {
             border_offset,
             appearance: Cell::new(appearance),
             background_appearance: Cell::new(WindowBackgroundAppearance::Opaque),
+            glass: RefCell::new(None),
             // zed#63821
             active: Cell::new(false),
             scale_factor: Cell::new(scale_factor),
@@ -400,6 +403,7 @@ impl WindowsWindowInner {
             self.state.direct_manipulation.release()
         });
         steps.run(&crate::ui_activity::CLOSE_RENDERER, || {
+            self.state.glass.take();
             // Borrowed only while a frame draws, which a destroyed window doesn't.
             if let Ok(mut renderer) = self.state.renderer.try_borrow_mut() {
                 renderer.release_window_resources();
@@ -1232,12 +1236,20 @@ impl PlatformWindow for WindowsWindow {
             .replace(background_appearance);
         let hwnd = self.0.hwnd;
 
-        // Arke: the accent (`Blurred`) and the system backdrop are two settings of the window, and
-        // one left on shows through the other, so going between them turns the old one off.
-        if before == WindowBackgroundAppearance::Blurred && background_appearance != before {
+        // Arke: the accent (`Blurred`), the glass and the system backdrop are separate settings of
+        // the window, and one left on shows through the other, so going between them turns the old
+        // one off.
+        let own_blur = |appearance| {
+            matches!(
+                appearance,
+                WindowBackgroundAppearance::Blurred | WindowBackgroundAppearance::LiveGlass
+            )
+        };
+        if own_blur(before) && background_appearance != before {
+            self.state.glass.take();
             set_window_composition_attribute(hwnd, None, 0);
         }
-        if background_appearance == WindowBackgroundAppearance::Blurred {
+        if own_blur(background_appearance) {
             if before == background_appearance {
                 return;
             }
@@ -1270,6 +1282,16 @@ impl PlatformWindow for WindowsWindow {
             WindowBackgroundAppearance::AcrylicBackdrop => {
                 dwm_set_window_composition_attribute(hwnd, 3);
             }
+            // Arke
+            WindowBackgroundAppearance::LiveGlass => match crate::glass::Glass::new(hwnd) {
+                Ok(glass) => {
+                    self.state.glass.replace(Some(glass));
+                }
+                Err(error) => {
+                    log::warn!("no live glass, the plain blur instead: {error:#}");
+                    set_window_composition_attribute(hwnd, Some((0, 0, 0, 0)), 4);
+                }
+            },
         }
     }
 
