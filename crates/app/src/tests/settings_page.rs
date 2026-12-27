@@ -1277,6 +1277,14 @@ fn the_window_transparency_is_set_over_a_material(cx: &mut TestAppContext) {
 
     click_drawn_with(cx, "glass", gpui::Modifiers::none());
     assert_eq!(glass(cx), 50, "the middle of the slider");
+    screen::connect(cx);
+    let slider = screen::Screen::read(cx)
+        .with_role("Slider")
+        .find(|n| n.label() == t!("settings.glass"))
+        .expect("the slider is read out")
+        .id();
+    cx.simulate_a11y_action(slider, gpui::AccessibleAction::Focus);
+    cx.run_until_parked();
     cx.simulate_keystrokes("right");
     assert_eq!(glass(cx), 55);
 
