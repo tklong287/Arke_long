@@ -1326,6 +1326,12 @@ pub fn set_glass(percent: u8) {
 /// black, or a dark wallpaper makes it look dirty and its dark text hard to read.
 const FRAME_AT_FULL_GLASS: [f32; 2] = [0.5, 0.3];
 
+/// The light frame where the slider starts, over the live glass: Windows' Acrylic is
+/// a heavy light gray of its own, which the live glass has none of, so without it the window went
+/// from frosted to clear between 0% and 1%. The gray and its opacity give what Acrylic with the
+/// frame on it gave, measured on the same wallpaper.
+const LIVE_GLASS_START: (u32, f32) = (0x00e8_e8e8, 0.77);
+
 /// How far the window is on its way to full glass, 0 to 1; 0 without a material.
 fn glass() -> f32 {
     if mica() {
@@ -1333,6 +1339,14 @@ fn glass() -> f32 {
     } else {
         0.
     }
+}
+
+/// What is left, 1 to 0, of the light theme's layers on the frame (the paper, and the cards on it)
+/// on the way to full glass. They let go much sooner than the frame: at the frame's own pace the
+/// sidebar was clear while the file list, under two layers, still showed nothing. From about a
+/// quarter of the way the two are nearly alike, the list a little denser for its text.
+fn upper_layers_left() -> f32 {
+    (1. - glass()).powi(3)
 }
 
 /// The opacity of a translucent layer over the current material, given its opacity over Mica and
@@ -1626,7 +1640,15 @@ pub fn frame() -> Rgba {
     if !mica() {
         return base;
     }
-    // The light frame's gray turns white with the glass, against the blur's own dimming.
+    // Tinted, the frame is as heavy as this already.
+    if !is_dark() && !tinted() && acrylic() && glass() > 0. {
+        let (gray, opacity) = LIVE_GLASS_START;
+        return alpha(
+            mix(hex(gray), hex(WHITE), glass()),
+            opacity + (FRAME_AT_FULL_GLASS[0] - opacity) * glass(),
+        );
+    }
+    // The light frame's gray turns white with the glass.
     let base = if is_dark() || tinted() {
         base
     } else {
@@ -1705,14 +1727,18 @@ pub fn paper() -> Rgba {
             MICA_PAPER_LIGHT
         })
     });
-    alpha(
-        base,
-        over_material(
-            PAPER_OVER_MICA[usize::from(is_dark())],
-            ACRYLIC_PAPER_COVER,
-            0.,
-        ),
-    )
+    let opacity = over_material(
+        PAPER_OVER_MICA[usize::from(is_dark())],
+        ACRYLIC_PAPER_COVER,
+        0.,
+    );
+    // `over_material` took one of the light theme's three steps of `1 - glass` already.
+    let sooner = if is_dark() {
+        1.
+    } else {
+        (1. - glass()).powi(2)
+    };
+    alpha(base, opacity * sooner)
 }
 
 /// Selected items in navigation-style lists (sidebar, recycle bin rows, settings pages): a
@@ -1757,7 +1783,7 @@ pub fn card() -> Rgba {
         alpha(hex(0xffffff), 0.045)
     } else {
         // Glass itself on a glass window, rather than a near-solid sheet over it.
-        alpha(hex(0xffffff), 0.8 - 0.3 * glass())
+        alpha(hex(0xffffff), 0.5 + 0.3 * upper_layers_left())
     }
 }
 /// The fill of what rests in the sidebar in a frame of its own (a group of favorites), its edge
@@ -2262,10 +2288,16 @@ pub fn elev_1() -> Vec<BoxShadow> {
 /// was darker just outside the sheet's edge than under it.
 ///
 /// With glass the paper no longer hides what is painted under it, and the hairline and the drop
-/// together laid a gray sheet over the whole file list: only a line inside the edge then.
+/// together laid a gray sheet over the whole file list: only a line inside the edge then. The
+/// light theme's drop fades out over the first quarter, while the paper still covers it.
 pub fn elev_2() -> Vec<BoxShadow> {
     if glass() > 0. {
-        return vec![inner_hairline(line())];
+        let mut shadows = vec![inner_hairline(line())];
+        let left = 1. - 4. * glass();
+        if !is_dark() && left > 0. {
+            shadows.push(drop_shadow(alpha(p().veil, 0.06 * left), 4., 32.));
+        }
+        return shadows;
     }
     let drop = drop_shadow(
         alpha(p().veil, if is_dark() { 0.18 } else { 0.06 }),
@@ -3139,6 +3171,25 @@ mod tests {
         set_dark(false);
         let over_white = mix(hex(0x00d8_d8d8), frame(), frame().a);
         assert!(over_white.r > 0.9, "{over_white:?}");
+        // From 0% to 1% nothing jumps: the frame over the live glass's colors at two places of a
+        // blue wallpaper is what Acrylic with its own frame showed there.
+        set_glass(1);
+        for (behind, acrylic) in [(0x0000_40fc, 0x00b3_c3eb), (0x00ab_cae9, 0x00d6_e2ed)] {
+            let (now, was) = (mix(hex(behind), frame(), frame().a), hex(acrylic));
+            for (now, was) in [(now.r, was.r), (now.g, was.g), (now.b, was.b)] {
+                assert!((now - was).abs() < 7. / 255., "{now} was {was}");
+            }
+        }
+        // The sidebar and the file list let about as much through, the list never more.
+        for percent in [25, 50, 75, 100] {
+            set_glass(percent);
+            let sidebar = 1. - frame().a;
+            let list = sidebar * (1. - paper().a);
+            assert!(
+                list <= sidebar && list > 0.6 * sidebar,
+                "{percent}%: {list} {sidebar}"
+            );
+        }
         set_dark(true);
         set_mica(false);
         assert_eq!([frame().a, paper().a], [1., 1.], "solid stays solid");
